@@ -1,21 +1,23 @@
 import argparse
+import os
+import sys
 from pathlib import Path
 
 
 def get_files_to_check(directory_in, excludes_in, preselected_files, lang):
     """
     Given a directory path and a string of prefixes to exclude,
-    return a space-separated string of all files in the directory (and its subdirectories)
+    return a list of all files in the directory (and its subdirectories)
     that have a supported extension and do not start with any of the excluded prefixes.
 
     Args:
         directory_in (str): The path to the directory to search for files.
         excludes_in (str): A space-separated string of prefixes to exclude from the search.
-        preselected_files (str): If present, then it's the list of files to be checked (minus excluded ones)
+        preselected_files (list): If present, then it's the list of files to be checked (minus excluded ones)
         lang (str): Programming language
 
     Returns:
-        str: A space-separated string of file paths that meet the search criteria.
+        list: The file paths that meet the search criteria.
     """
 
     exclude_prefixes = [f"{directory_in}/build"]
@@ -48,7 +50,7 @@ def get_files_to_check(directory_in, excludes_in, preselected_files, lang):
             if not file.startswith(tuple(exclude_prefixes)):
                 all_files.append(file)
 
-    return " ".join(all_files)
+    return all_files
 
 
 if __name__ == "__main__":
@@ -65,4 +67,6 @@ if __name__ == "__main__":
     excludes = parser.parse_args().exclude
     language = parser.parse_args().lang
 
-    print(get_files_to_check(directory, excludes, preselected.split(), language))
+    # Each name ends with a zero byte, the only character that cannot be a part of it
+    for name in get_files_to_check(directory, excludes, preselected.split(), language):
+        sys.stdout.buffer.write(os.fsencode(name) + b"\0")

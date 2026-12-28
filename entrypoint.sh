@@ -11,6 +11,24 @@ debug_print() {
     fi
 }
 
+# Put the files to check into the array files_to_check. Their names are chosen by whoever wrote the
+# code, and with [pull_request_target] that can be anyone. So only ever pass them on as arguments
+# ("${files_to_check[@]}"), and never let the shell evaluate them.
+list_files() {
+    local args=(-dir="$GITHUB_WORKSPACE" -preselected="$preselected_files" -lang="$1")
+    if [ -n "$INPUT_EXCLUDE_DIR" ]; then
+        args+=(-exclude="$GITHUB_WORKSPACE/$INPUT_EXCLUDE_DIR")
+    fi
+
+    debug_print "Running: python3 /src/get_files_to_check.py ${args[*]}"
+    local list
+    list=$(mktemp)
+    python3 /src/get_files_to_check.py "${args[@]}" >"$list"
+    mapfile -d '' -t files_to_check <"$list"
+    rm "$list"
+    debug_print "Files to check = ${files_to_check[*]}"
+}
+
 if [ "$RUNNER_DEBUG" = "1" ]; then
     export INPUT_VERBOSE="true"
     debug_print "Runner is running in debug mode - enabling verbose output"
@@ -40,7 +58,19 @@ fi
 debug_print "Repo = ${INPUT_PR_REPO}  PR_HEAD = ${INPUT_PR_HEAD} event name = ${GITHUB_EVENT_NAME}"
 
 use_extra_directory=false
+from_fork=false
 original_root_dir="$GITHUB_WORKSPACE"
+
+if [ "$GITHUB_EVENT_NAME" = "pull_request_target" ] && [ "$INPUT_PR_REPO" != "$INPUT_REPO" ]; then
+    from_fork=true
+
+    # [pull_request_target] has the token and the secrets of this repository. CMake runs what the
+    # checked code says, and so does pylint with the configuration in it
+    if [ "$check_cpp" = false ] || [ "$INPUT_USE_CMAKE" = true ]; then
+        echo "::error::This would run code of a fork with the rights of this repository. Use the [pull_request] event, or for C++ the option 'use_cmake: false'."
+        exit 1
+    fi
+fi
 
 # This is useful when running this Action from fork (together with [pull_request_target])
 if [ "$GITHUB_EVENT_NAME" = "pull_request_target" ] && [ -n "$INPUT_PR_REPO" ]; then
@@ -56,6 +86,9 @@ if [ "$GITHUB_EVENT_NAME" = "pull_request_target" ] && [ -n "$INPUT_PR_REPO" ]; 
     export GITHUB_SHA=$NEW_GITHUB_SHA
     pwd=$(pwd)
     export GITHUB_WORKSPACE=$pwd
+
+    # What is in there would be in the way of the results, or a link to somewhere else
+    rm -rf build
 fi
 
 preselected_files=""
@@ -83,7 +116,7 @@ if [ "$INPUT_REPORT_PR_CHANGES_ONLY" = true ]; then
     fi
 fi
 
-debug_print "GITHUB_WORKSPACE = ${GITHUB_WORKSPACE} INPUT_EXCLUDE_DIR = ${INPUT_EXCLUDE_DIR} use_extra_directory = ${use_extra_directory}"
+debug_print "GITHUB_WORKSPACE = ${GITHUB_WORKSPACE} INPUT_EXCLUDE_DIR = ${INPUT_EXCLUDE_DIR} use_extra_directory = ${use_extra_directory} from_fork = ${from_fork}"
 
 mkdir -p build
 
