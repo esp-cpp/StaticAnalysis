@@ -32,7 +32,7 @@ For non Pull Requests, the output will be printed to GitHub's output console. Th
 <br><br>
 
 # C++
-While it's recommended that your project is CMake-based, it's not required (see the [**Inputs**](https://github.com/JacobDomagala/StaticAnalysis#inputs) section below). We also recommend using a ```.clang-tidy``` file in your root directory. If your project requires additional packages to be installed, you can use the `apt_pckgs` and/or `init_script` input variables to install them (see the [**Workflow example**](https://github.com/JacobDomagala/StaticAnalysis#workflow-example) or [**Inputs**](https://github.com/JacobDomagala/StaticAnalysis#inputs) sections below). If your repository allows contributions from forks, you must use this Action with the `pull_request_target` trigger event, as the GitHub API won't allow PR comments otherwise.
+While it's recommended that your project is CMake-based, it's not required (see the [**Inputs**](https://github.com/JacobDomagala/StaticAnalysis#inputs) section below). We also recommend using a ```.clang-tidy``` file in your root directory. If your project requires additional packages to be installed, you can use the `apt_pckgs` and/or `init_script` input variables to install them (see the [**Workflow example**](https://github.com/JacobDomagala/StaticAnalysis#workflow-example) or [**Inputs**](https://github.com/JacobDomagala/StaticAnalysis#inputs) sections below). If your repository allows contributions from forks, you must use this Action with the `pull_request_target` trigger event, as the GitHub API won't allow PR comments otherwise (see [**Pull requests from forks**](#pull-requests-from-forks)).
 
 By default, **cppcheck** runs with the following flags:
 ```--enable=all --suppress=missingIncludeSystem --inline-suppr --inconclusive```
@@ -40,6 +40,40 @@ You can use the `cppcheck_args` input to set your own flags.
 
 **clang-tidy** looks for the ```.clang-tidy``` file in your repository, but you can also set checks using the `clang_tidy_args` input.
 
+
+## Pull requests from forks
+
+A workflow with the `pull_request_target` event has a token and secrets of your repository, also when the pull request comes from somebody else. So for a pull request from a fork this Action only reads the code, and never runs anything that is in it:
+
+- `use_cmake` has to be `false`, because CMake runs what the project says. The Action stops with an error otherwise. The same goes for Python, because pylint runs what its configuration says.
+- clang-tidy is not run, only cppcheck.
+
+Give the workflow no more rights than it needs:
+
+```yml
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  static_analysis:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - name: Run static analysis
+      uses: esp-cpp/StaticAnalysis@master
+      with:
+        use_cmake: false
+```
+
+GitHub blocks the `pull_request_target` event in public repositories, unless a policy in *Settings > Actions > Policies* allows it for this workflow.
 
 ## Workflow example
 
@@ -54,9 +88,9 @@ on:
       - master
       - main
 
-  # 'pull_request_target' allows this Action to also run on forked repositories
-  # The output will be shown in PR comments (unless the 'force_console_print' flag is used)
-  pull_request_target:
+  # The output will be shown in PR comments (unless the 'force_console_print' flag is used).
+  # See above for pull requests from forks
+  pull_request:
     branches:
       - "*"
 

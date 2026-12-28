@@ -20,15 +20,6 @@ os.environ["INPUT_COMMENT_TITLE"] = "title"
 from src import static_analysis_cpp, get_files_to_check
 
 
-def to_list_and_sort(string_in):
-    # create list (of strings) from space separated string
-    # and then sort it
-    list_out = string_in.split(" ")
-    list_out.sort()
-
-    return list_out
-
-
 class TestStaticAnalysisCpp(unittest.TestCase):
     """Unit tests for static_analysis_cpp"""
 
@@ -182,7 +173,7 @@ class TestStaticAnalysisCpp(unittest.TestCase):
             f"{pwd}/utils/dummy_project", None, "", "c++"
         )
 
-        self.assertEqual(to_list_and_sort(result), expected)
+        self.assertEqual(sorted(result), expected)
 
         # Single exclude_dir
         expected = [
@@ -197,7 +188,7 @@ class TestStaticAnalysisCpp(unittest.TestCase):
             "c++",
         )
 
-        self.assertEqual(to_list_and_sort(result), expected)
+        self.assertEqual(sorted(result), expected)
 
         # Multiple exclude_dir
         expected = [

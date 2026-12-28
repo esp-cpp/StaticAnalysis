@@ -8,11 +8,18 @@ preselected_files=${preselected_files:-""}
 print_to_console=${print_to_console:-false}
 use_extra_directory=${use_extra_directory:-false}
 common_ancestor=${common_ancestor:-""}
+from_fork=${from_fork:-false}
+files_to_check=()
 
 CLANG_TIDY_ARGS="${INPUT_CLANG_TIDY_ARGS//$'\n'/}"
 CPPCHECK_ARGS="${INPUT_CPPCHECK_ARGS//$'\n'/}"
 
 cd build
+
+# The arguments are written in the workflow, with quotes and variables that the shell has to
+# evaluate. Do that here, and not together with the names of the files (see list_files)
+eval "clang_tidy_args=($CLANG_TIDY_ARGS)"
+eval "cppcheck_args=($CPPCHECK_ARGS)"
 
 # NOTE: if you use cmake, then you'll end up also checking a lot of esp-idf
 #       code. I have not figured out how to generate the compile_commands.json
@@ -46,50 +53,50 @@ if [ "$INPUT_REPORT_PR_CHANGES_ONLY" = true ]; then
    fi
 fi
 
-if [ -z "$INPUT_EXCLUDE_DIR" ]; then
-    files_to_check=$(python3 /src/get_files_to_check.py -dir="$GITHUB_WORKSPACE" -preselected="$preselected_files" -lang="c++")
-    debug_print "Running: files_to_check=python3 /src/get_files_to_check.py -dir=\"$GITHUB_WORKSPACE\" -preselected=\"$preselected_files\" -lang=\"c++\")"
-else
-    files_to_check=$(python3 /src/get_files_to_check.py -exclude="$GITHUB_WORKSPACE/$INPUT_EXCLUDE_DIR" -dir="$GITHUB_WORKSPACE" -preselected="$preselected_files" -lang="c++")
-    debug_print "Running: files_to_check=python3 /src/get_files_to_check.py -exclude=\"$GITHUB_WORKSPACE/$INPUT_EXCLUDE_DIR\" -dir=\"$GITHUB_WORKSPACE\" -preselected=\"$preselected_files\" -lang=\"c++\")"
-fi
+list_files "c++"
 
-debug_print "Files to check = $files_to_check"
 debug_print "CPPCHECK_ARGS = $CPPCHECK_ARGS"
 debug_print "CLANG_TIDY_ARGS = $CLANG_TIDY_ARGS"
 
 num_proc=$(nproc)
 
-if [ -z "$files_to_check" ]; then
+if [ ${#files_to_check[@]} -eq 0 ]; then
     echo "No files to check"
 else
     if [ "$INPUT_USE_CMAKE" = true ]; then
-        for file in $files_to_check; do
-            exclude_arg=""
+        for file in "${files_to_check[@]}"; do
+            exclude_arg=()
             if [ -n "$INPUT_EXCLUDE_DIR" ]; then
-                exclude_arg="-i$GITHUB_WORKSPACE/$INPUT_EXCLUDE_DIR"
+                exclude_arg=("-i$GITHUB_WORKSPACE/$INPUT_EXCLUDE_DIR")
             fi
 
             # Replace '/' with '_'
             file_name=$(echo "$file" | tr '/' '_')
 
-            debug_print "Running cppcheck --project=compile_commands.json $CPPCHECK_ARGS --file-filter=$file --output-file=cppcheck_$file_name.txt $exclude_arg"
-            eval cppcheck --project=compile_commands.json "$CPPCHECK_ARGS" --file-filter="$file" --output-file="cppcheck_$file_name.txt" "$exclude_arg" || true
+            debug_print "Running cppcheck --project=compile_commands.json $CPPCHECK_ARGS --file-filter=$file --output-file=cppcheck_$file_name.txt ${exclude_arg[*]}"
+            cppcheck --project=compile_commands.json "${cppcheck_args[@]}" --file-filter="$file" --output-file="cppcheck_$file_name.txt" "${exclude_arg[@]}" || true
         done
 
         cat cppcheck_*.txt > cppcheck.txt
 
         # Excludes for clang-tidy are handled in python script
-        debug_print "Running run-clang-tidy-20 $CLANG_TIDY_ARGS -p $(pwd) $files_to_check >>clang_tidy.txt 2>&1"
-        eval run-clang-tidy-20 "$CLANG_TIDY_ARGS" -p "$(pwd)" "$files_to_check" >clang_tidy.txt 2>&1 || true
+        debug_print "Running run-clang-tidy-20 $CLANG_TIDY_ARGS -p $(pwd) ${files_to_check[*]} >>clang_tidy.txt 2>&1"
+        run-clang-tidy-20 "${clang_tidy_args[@]}" -p "$(pwd)" "${files_to_check[@]}" >clang_tidy.txt 2>&1 || true
 
     else
-        # Excludes for clang-tidy are handled in python script
-        debug_print "Running cppcheck -j $num_proc $files_to_check $CPPCHECK_ARGS --output-file=cppcheck.txt ..."
-        eval cppcheck -j "$num_proc" "$files_to_check" "$CPPCHECK_ARGS" --output-file=cppcheck.txt || true
+        debug_print "Running cppcheck -j $num_proc ${files_to_check[*]} $CPPCHECK_ARGS --output-file=cppcheck.txt ..."
+        cppcheck -j "$num_proc" "${files_to_check[@]}" "${cppcheck_args[@]}" --output-file=cppcheck.txt || true
 
-        debug_print "Running run-clang-tidy-20 $CLANG_TIDY_ARGS $files_to_check >>clang_tidy.txt 2>&1"
-        eval run-clang-tidy-20 "$CLANG_TIDY_ARGS" "$files_to_check" >clang_tidy.txt 2>&1 || true
+        if [ "$from_fork" = true ]; then
+            # The compile_commands.json and .clang-tidy would be the fork's, and they can make
+            # clang load a plugin
+            echo "Without CMake, clang-tidy is not run on the code of a fork."
+            : >clang_tidy.txt
+        else
+            # Excludes for clang-tidy are handled in python script
+            debug_print "Running run-clang-tidy-20 $CLANG_TIDY_ARGS ${files_to_check[*]} >>clang_tidy.txt 2>&1"
+            run-clang-tidy-20 "${clang_tidy_args[@]}" "${files_to_check[@]}" >clang_tidy.txt 2>&1 || true
+        fi
     fi
 
     cd /
