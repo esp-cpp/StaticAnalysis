@@ -9,6 +9,7 @@ print_to_console=${print_to_console:-false}
 use_extra_directory=${use_extra_directory:-false}
 common_ancestor=${common_ancestor:-""}
 files_to_check=()
+pylint_args=()
 
 if [ -z "$INPUT_PYTHON_DIRS" ]; then
     debug_print "Error: python_dirs action input is empty! You have to provide directories that contain python files to be checked."

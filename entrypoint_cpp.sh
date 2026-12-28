@@ -10,6 +10,8 @@ use_extra_directory=${use_extra_directory:-false}
 common_ancestor=${common_ancestor:-""}
 from_fork=${from_fork:-false}
 files_to_check=()
+clang_tidy_args=()
+cppcheck_args=()
 
 CLANG_TIDY_ARGS="${INPUT_CLANG_TIDY_ARGS//$'\n'/}"
 CPPCHECK_ARGS="${INPUT_CPPCHECK_ARGS//$'\n'/}"
