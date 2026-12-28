@@ -8,7 +8,15 @@ import unittest
 PROJECT_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Each of these has to arrive as it is
-FILE_NAMES = ["plain.cpp", "a b.hpp", "$HOME.cpp", "it's.cpp", "*.cpp", "a;b&c.h", "(1).c"]
+FILE_NAMES = [
+    "plain.cpp",
+    "a b.hpp",
+    "$HOME.cpp",
+    "it's.cpp",
+    "*.cpp",
+    "a;b&c.h",
+    "(1).c",
+]
 
 
 def bash_is_new_enough():
